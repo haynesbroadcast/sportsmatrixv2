@@ -131,13 +131,13 @@ class NFLWorkerRotationTests(unittest.TestCase):
                       "key": ("game", "tnf")}]
             with patch.object(worker, "fetch", return_value=[one]), \
                  patch.object(worker, "render", return_value="enhanced_128x64") as render, \
-                 patch("sportsmatrix.selection.nfl_active_window_pages",
+                 patch("sportsmatrix.selection.nfl_hybrid_pages",
                        return_value=pages), \
                  patch("sportsmatrix.worker.STATUS", Path(temp) / "state.json"), \
                  patch("sportsmatrix.worker.time.monotonic",
                        side_effect=[100, 200, 500, 1000]):
                 for _ in range(4):
-                    self.assertEqual(worker.tick()["event_id"], "nfl-window-1-of-1")
+                    self.assertEqual(worker.tick()["event_id"], "nfl-hybrid-1-of-1")
                 self.assertEqual(worker.page, 0)
                 self.assertTrue(all(c.kwargs["carousel"] == (0, 1)
                                     for c in render.call_args_list))
@@ -154,16 +154,16 @@ class NFLWorkerRotationTests(unittest.TestCase):
                         "key": ("game", "snf")}]
             with patch.object(worker, "fetch", return_value=games + [later]), \
                  patch.object(worker, "render", return_value="enhanced_128x64") as render, \
-                 patch("sportsmatrix.selection.nfl_active_window_pages",
+                 patch("sportsmatrix.selection.nfl_hybrid_pages",
                        side_effect=[morning] * 5 + [evening]), \
                  patch("sportsmatrix.worker.STATUS", Path(temp) / "state.json"), \
                  patch("sportsmatrix.worker.time.monotonic",
                        side_effect=[100, 131, 162, 193, 224, 255]):
                 ids = [worker.tick()["event_id"] for _ in range(6)]
                 self.assertEqual(ids, [
-                    "nfl-window-1-of-4", "nfl-window-2-of-4",
-                    "nfl-window-3-of-4", "nfl-window-4-of-4",
-                    "nfl-window-1-of-4", "nfl-window-1-of-1"])
+                    "nfl-hybrid-1-of-4", "nfl-hybrid-2-of-4",
+                    "nfl-hybrid-3-of-4", "nfl-hybrid-4-of-4",
+                    "nfl-hybrid-1-of-4", "nfl-hybrid-1-of-1"])
                 self.assertEqual(render.call_args.kwargs["carousel"], (0, 1))
 
 
