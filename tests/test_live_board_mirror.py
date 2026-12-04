@@ -46,7 +46,7 @@ class LiveBoardMirrorTests(unittest.TestCase):
         status = self.client.get("/api/v1/status").json
         self.assertTrue(status["board_active"])
         self.assertEqual(status["board_league"], "nhl")
-        self.assertEqual(status["version"], "0.23")
+        self.assertEqual(status["version"], "0.24")
         response = self.client.get("/api/v1/board.png")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "image/png")
