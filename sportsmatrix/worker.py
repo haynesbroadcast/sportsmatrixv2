@@ -143,8 +143,9 @@ class VirtualWorker:
                 from .selection import ranked_cfb_games
                 candidates = ranked_cfb_games(candidates)
             if league == "nfl":
-                from .selection import nfl_active_window_pages
-                pages = nfl_active_window_pages(candidates)
+                from .selection import nfl_hybrid_pages
+                from render.nfl_slate import PAGE_SECONDS
+                pages = nfl_hybrid_pages(candidates)
                 if not pages:
                     return None
                 signature = tuple(item["key"] for item in pages)
@@ -159,17 +160,22 @@ class VirtualWorker:
                     self.slate_signature = signature
                     self.last_rotate = now
                 current = pages[self.page]
-                # Refresh a standalone matchup without rotating it. Rotate
-                # only when this kickoff block has multiple games.
-                if (len(pages) > 1 and
-                        now - self.last_rotate >= duration(current["events"][0], prefs)):
+                # A single live game stays pinned while its score refreshes.
+                # Upcoming 3-up slates rotate faster than live score pages.
+                seconds = (PAGE_SECONDS if current["kind"] == "slate"
+                           else duration(current["events"][0], prefs))
+                if (len(pages) > 1 and now - self.last_rotate >= seconds):
                     self.page = (self.page + 1) % len(pages)
                     self.last_rotate = now
                     current = pages[self.page]
                 self.nfl_page_key = current["key"]
-                event = current["events"][0]
-                render_page = 0
-                ident = f"nfl-window-{self.page + 1}-of-{len(pages)}"
+                if current["kind"] == "slate":
+                    event = current["events"]
+                    render_page = current["page"]
+                else:
+                    event = current["events"][0]
+                    render_page = 0
+                ident = f"nfl-hybrid-{self.page + 1}-of-{len(pages)}"
             elif league in TEAM_SLATE_LEAGUES:
                 from .selection import cfb_weekend_pages, daily_matchup_pages
                 from render.matchup_slate import PAGE_SECONDS

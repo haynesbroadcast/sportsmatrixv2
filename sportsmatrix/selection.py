@@ -146,6 +146,98 @@ def nfl_active_window_pages(events, now=None):
             for event in active[1]]
 
 
+
+def nfl_hybrid_pages(events, now=None):
+    """Pregame multi-matchup slates; only live games get full-screen focus.
+
+    When no game is live, preview the remaining Thursday–Monday schedule
+    in 3-up kickoff-window slates, with genuinely standalone broadcasts
+    as full-screen features. Multi-game Thursdays (e.g. Thanksgiving)
+    are a single slate even if kickoff times are hours apart.
+    """
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    pacific = ZoneInfo("America/Los_Angeles")
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    local_now = now.astimezone(pacific)
+    today = local_now.date()
+    end_day = today + timedelta(days=(7 - today.weekday()) % 7)
+
+    def kickoff(event):
+        try:
+            return datetime.fromisoformat(
+                event["date"].replace("Z", "+00:00")).astimezone(pacific)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return None
+
+    def state(event):
+        return event.get("status", {}).get("type", {}).get("state")
+
+    # Never rotate through a pregame slate while a game is actually live.
+    # Multiple simultaneous live games get one score-first page each.
+    live = [(kickoff(e), e) for e in events if state(e) == "in"]
+    live = [(t, e) for t, e in live
+            if t and timedelta(0) <= local_now - t < timedelta(hours=16)]
+    live.sort(key=lambda pair: (pair[0], str(pair[1].get("id", ""))))
+    if live:
+        return [{"kind": "game", "events": [e], "page": 0,
+                 "key": ("game", str(e.get("id")))} for _, e in live]
+
+    future = [(kickoff(e), e) for e in events if state(e) == "pre"]
+    future = [(t, e) for t, e in future
+              if t and today <= t.date() <= end_day]
+    future.sort(key=lambda pair: (pair[0], str(pair[1].get("id", ""))))
+    if future:
+        groups = []
+        for start, event in future:
+            # Thursday's multi-game holiday schedule gets consolidated
+            # after grouping. Sunday 10AM and 1PM remain separate blocks.
+            if (not groups or start.date() != groups[-1][0].date()
+                    or start - groups[-1][0] > timedelta(minutes=45)):
+                groups.append((start, [event]))
+            else:
+                groups[-1][1].append(event)
+
+        # A Thursday with multiple games is not automatically TNF:
+        # Thanksgiving's early, afternoon, and evening games belong on
+        # one multi-matchup pregame slate.
+        thursday_dates = {
+            start.date() for start, _ in future if start.weekday() == 3
+        }
+        for day in thursday_dates:
+            thursday = [e for start, e in future if start.date() == day]
+            if len(thursday) < 2:
+                continue
+            groups = [(t, g) for t, g in groups if t.date() != day]
+            first = min(t for t, _ in future if t.date() == day)
+            groups.append((first, thursday))
+        groups.sort(key=lambda pair: pair[0])
+
+        pages = []
+        for _, group in groups:
+            if len(group) == 1:
+                e = group[0]
+                pages.append({"kind": "game", "events": [e], "page": 0,
+                              "key": ("game", str(e.get("id")))})
+            else:
+                ids = tuple(str(e.get("id")) for e in group)
+                for index in range((len(group) + 2) // 3):
+                    pages.append({"kind": "slate", "events": group, "page": index,
+                                  "key": ("slate", ids, index)})
+        return pages
+
+    # With no live or upcoming games, show today's final scores rather
+    # than an unrelated old week. Finals remain full-screen score-first.
+    finals = [(kickoff(e), e) for e in events if state(e) == "post"]
+    finals = [(t, e) for t, e in finals if t and t.date() == today]
+    finals.sort(key=lambda pair: (pair[0], str(pair[1].get("id", ""))))
+    return [{"kind": "game", "events": [e], "page": 0,
+             "key": ("game", str(e.get("id")))} for _, e in finals]
+
+
 def nfl_weekend_pages(events, now=None):
     """Chronological NFL carousel from today through the coming Monday (PT).
 
