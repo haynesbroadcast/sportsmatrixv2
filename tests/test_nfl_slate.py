@@ -115,17 +115,17 @@ class SlateTests(unittest.TestCase):
             worker = VirtualWorker(config)
             games = [event(i) for i in range(6)]
             pages = [
-                {"kind": "slate", "events": games, "page": i,
-                 "key": ("slate", tuple(str(g["id"]) for g in games), i)}
+                {"kind": "game", "events": [games[i]], "page": 0,
+                 "key": ("game", str(games[i]["id"]))}
                 for i in range(2)
             ]
             with patch.object(worker, "fetch", return_value=games), \
                  patch.object(worker, "render", return_value="enhanced_128x64"), \
-                 patch("sportsmatrix.selection.nfl_weekend_pages", return_value=pages), \
+                 patch("sportsmatrix.selection.nfl_active_window_pages", return_value=pages), \
                  patch("sportsmatrix.worker.STATUS", Path(temp) / "state.json"), \
                  patch("sportsmatrix.worker.time.monotonic", side_effect=[100, 113]):
-                self.assertEqual(worker.tick()["event_id"], "nfl-weekend-1-of-2")
-                self.assertEqual(worker.tick()["event_id"], "nfl-weekend-2-of-2")
+                self.assertEqual(worker.tick()["event_id"], "nfl-window-1-of-2")
+                self.assertEqual(worker.tick()["event_id"], "nfl-window-2-of-2")
                 self.assertEqual(worker.render.call_args.kwargs["carousel"], (1, 2))
 
 
