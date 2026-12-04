@@ -75,6 +75,77 @@ def nfl_broadcast_window(events, now=None):
     return finals or list(events)
 
 
+
+def nfl_active_window_pages(events, now=None):
+    """One full-screen game per page, from the current NFL kickoff window.
+
+    A window groups kickoffs within 45 minutes on the same Pacific date.
+    Before the first kickoff, show the next window; once it begins, keep
+    showing that window (including its final scores) until a later one
+    actually kicks off. An overnight live game survives the date change.
+    Never cycle through unrelated Thursday/Sunday/Monday windows.
+    """
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    pacific = ZoneInfo("America/Los_Angeles")
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    local_now = now.astimezone(pacific)
+    today = local_now.date()
+
+    ordered = []
+    for event in events:
+        try:
+            start = datetime.fromisoformat(event["date"].replace("Z", "+00:00")).astimezone(pacific)
+            state = event["status"]["type"]["state"]
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        if state not in ("pre", "in", "post"):
+            continue
+        # Keep today's games and upcoming fixtures. The only prior-day
+        # exception is a game still live across local midnight.
+        overnight = state == "in" and timedelta(0) <= local_now - start < timedelta(hours=16)
+        if start.date() >= today or overnight:
+            ordered.append((start, event))
+    ordered.sort(key=lambda item: (item[0], str(item[1].get("id", ""))))
+    if not ordered:
+        return []
+
+    groups = []
+    for start, event in ordered:
+        if (not groups or start.date() != groups[-1][0].date()
+                or start - groups[-1][0] > timedelta(minutes=45)):
+            groups.append((start, [event]))
+        else:
+            groups[-1][1].append(event)
+
+    # Kickoff determines the active broadcast block, not the feed's
+    # potentially delayed live/final status. This also allows a later
+    # Sunday block to take over while an early game runs into overtime.
+    started_today = [group for group in groups
+                     if group[0].date() == today and group[0] <= local_now]
+    if started_today:
+        active = started_today[-1]
+    else:
+        overnight_live = [group for group in groups
+                          if group[0].date() < today and any(
+                              e["status"]["type"]["state"] == "in"
+                              for e in group[1])]
+        if overnight_live:
+            active = overnight_live[-1]
+        else:
+            upcoming = [group for group in groups if group[0] > local_now]
+            if not upcoming:
+                return []
+            active = upcoming[0]
+
+    return [{"kind": "game", "events": [event], "page": 0,
+             "key": ("game", str(event.get("id")))}
+            for event in active[1]]
+
+
 def nfl_weekend_pages(events, now=None):
     """Chronological NFL carousel from today through the coming Monday (PT).
 
