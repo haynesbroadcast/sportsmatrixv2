@@ -113,7 +113,13 @@ def _rotated_time(image, events, page, total):
     # Broad broadcast window labels are more readable than exact kickoffs:
     # 1:05 PM and 1:25 PM both display as 1PM.
     clock = f"{hour}{first.strftime('%p')}"
-    label = first.strftime("%a").upper() + " " + clock  # SUN 10AM
+    # Holiday Thursday slates can span three different kickoff times.
+    # Label the whole day rather than incorrectly claiming all start at 10AM.
+    starts = [datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(PT)
+              for e in events]
+    spread = max(starts) - min(starts)
+    label = ("THU GAMES" if first.weekday() == 3 and spread.total_seconds() > 45 * 60
+             else first.strftime("%a").upper() + " " + clock)  # SUN 10AM
     # Rotate native bitmap text: 8 chars use 47 vertical pixels.
     flat = Image.new("RGB", (text_width(label) + 2, 7), "#03070e")
     draw_text(flat, 1, 0, label, (245, 245, 245))
