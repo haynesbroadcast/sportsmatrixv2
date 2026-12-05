@@ -5,6 +5,8 @@ from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_file
 import json
 import time
+import secrets
+import subprocess
 from . import __version__
 from .configuration import ConfigStore
 from .registry import LEAGUES, PROFILES, supported
@@ -22,6 +24,10 @@ def create_app(config_path=None):
     def protect_writes():
         # Local-workbench default: no password required to change the display.
         # Opt back into write authentication with SPORTSMATRIX_REQUIRE_AUTH=1.
+        # The updater has its own mandatory strong token, even when
+        # ordinary local display controls are configured without auth.
+        if request.path == "/api/v1/system/update" and request.method == "POST":
+            return None
         if request.method not in ("GET", "HEAD", "OPTIONS") and os.environ.get("SPORTSMATRIX_REQUIRE_AUTH", "0") == "1":
             if not token or request.headers.get("Authorization") != "Bearer " + token:
                 return jsonify(error="API token required", ok=False), 401
@@ -173,6 +179,54 @@ def create_app(config_path=None):
             return jsonify(ok=False, error=str(exc)), 404
         return send_file(io.BytesIO(png), mimetype="image/png", max_age=0)
 
+
+
+    @app.get("/api/v1/system/update")
+    def update_status():
+        from .updater import read_status
+        enabled = bool(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", ""))
+        return jsonify(ok=True, enabled=enabled, channel="preview",
+                       status=read_status(), version=__version__)
+
+    @app.get("/api/v1/system/update/check")
+    def update_check():
+        from .updater import check_latest, UpdateError
+        if not os.environ.get("SPORTSMATRIX_UPDATE_TOKEN"):
+            return jsonify(ok=False, error="Updater is not configured"), 503
+        try:
+            return jsonify(ok=True, **check_latest())
+        except (UpdateError, subprocess.TimeoutExpired, OSError) as exc:
+            return jsonify(ok=False, error=str(exc)[:300]), 503
+
+    @app.post("/api/v1/system/update")
+    def update_start():
+        """Fixed systemd job only: no client-supplied git ref or shell command."""
+        from .updater import read_status, write_status
+        expected = os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")
+        provided = request.headers.get("X-SportsMatrix-Update-Token", "")
+        if not expected:
+            return jsonify(ok=False, error="Updater is not configured"), 503
+        if not provided or not secrets.compare_digest(provided, expected):
+            return jsonify(ok=False, error="Update password required"), 401
+        if not request.is_json or request.get_json(silent=True) != {}:
+            return jsonify(ok=False, error="Empty JSON object required"), 400
+        status = read_status()
+        if (status.get("phase") in ("queued", "running", "testing", "restarting")
+                and time.time() - status.get("updated_at", 0) < 600):
+            return jsonify(ok=False, error="An update is already running"), 409
+        write_status("queued", "Waiting for update service")
+        try:
+            result = subprocess.run(
+                ["sudo", "-n", "/usr/bin/systemctl", "--no-block",
+                 "start", "sportsmatrix-v2-update.service"],
+                capture_output=True, text=True, timeout=10, check=False)
+            if result.returncode:
+                raise OSError((result.stderr or result.stdout).strip()
+                              or "Update service could not start")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            write_status("failed", "Unable to start update service")
+            return jsonify(ok=False, error=str(exc)[:300]), 503
+        return jsonify(ok=True, phase="queued"), 202
 
     @app.get("/api/v1/teams/<league>")
     def teams(league):
