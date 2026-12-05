@@ -92,14 +92,12 @@ $('checkUpdate').onclick=async()=>{
 $('startUpdate').onclick=async()=>{
   if(!updateAvailable||updateBusy)return;
   if(!confirm('Install the approved SportsMatrix update? The scoreboard will briefly restart after tests pass.'))return;
-  const secret=prompt('Enter your SportsMatrix update password (from the one-time setup):');
-  if(!secret)return;
   $('startUpdate').disabled=true;
   $('updateMessage').textContent='Starting update…';
   try{
     const r=await fetch('/api/v1/system/update',{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-SportsMatrix-Update-Token':secret},
+      headers:{'Content-Type':'application/json','X-SportsMatrix-Action':'confirm-update'},
       body:'{}'
     });
     const data=await r.json();
