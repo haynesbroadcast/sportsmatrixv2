@@ -72,7 +72,10 @@ def check_latest():
     current = run(["git", "rev-parse", "HEAD"], timeout=5)
     result = run(["git", "ls-remote", "--exit-code", "origin", CHANNEL],
                  timeout=12)
-    target = result.split()[0]
+    parts = result.split()
+    if not parts:
+        raise UpdateError("Update channel returned no commit")
+    target = parts[0]
     if not re.fullmatch(r"[0-9a-f]{40,64}", target):
         raise UpdateError("Invalid update channel response")
     return {"current_commit": current[:12], "latest_commit": target[:12],
@@ -134,6 +137,7 @@ def apply_update():
                 try:
                     run(["git", "reset", "--hard", old], timeout=30)
                     run(WORKER_RESTART, timeout=30)
+                    run(WEB_RESTART, timeout=30)
                     message += "; previous code restored"
                 except (UpdateError, subprocess.TimeoutExpired, OSError) as rollback:
                     message += "; rollback needs attention: " + str(rollback)
