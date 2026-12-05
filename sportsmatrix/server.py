@@ -184,15 +184,15 @@ def create_app(config_path=None):
     @app.get("/api/v1/system/update")
     def update_status():
         from .updater import read_status
-        enabled = bool(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", ""))
+        enabled = len(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")) >= 16
         return jsonify(ok=True, enabled=enabled, channel="preview",
                        status=read_status(), version=__version__)
 
     @app.get("/api/v1/system/update/check")
     def update_check():
         from .updater import check_latest, UpdateError
-        if not os.environ.get("SPORTSMATRIX_UPDATE_TOKEN"):
-            return jsonify(ok=False, error="Updater is not configured"), 503
+        if len(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")) < 16:
+            return jsonify(ok=False, error="Updater requires a strong update password"), 503
         try:
             return jsonify(ok=True, **check_latest())
         except (UpdateError, subprocess.TimeoutExpired, OSError) as exc:
@@ -204,8 +204,8 @@ def create_app(config_path=None):
         from .updater import read_status, write_status
         expected = os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")
         provided = request.headers.get("X-SportsMatrix-Update-Token", "")
-        if not expected:
-            return jsonify(ok=False, error="Updater is not configured"), 503
+        if len(expected) < 16:
+            return jsonify(ok=False, error="Updater requires a strong update password"), 503
         if not provided or not secrets.compare_digest(provided, expected):
             return jsonify(ok=False, error="Update password required"), 401
         if not request.is_json or request.get_json(silent=True) != {}:
