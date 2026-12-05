@@ -32,29 +32,29 @@ Raspberry Pi OS, boot firmware, or HUB75 controller firmware.
 
 First install this version using SSH (the button cannot install itself):
 
-\`\`\`bash
+```bash
 ssh scoreboard@sportsmatrix-lab
 cd ~/sports/sportsmatrixv2-v0.06
 git fetch origin
 git switch --track origin/feature/v0.25-web-updater
 .venv/bin/python -m unittest discover -s tests -v
-\`\`\`
+```
 
 If the tests pass:
 
-\`\`\`bash
+```bash
 sudo systemctl restart sportsmatrix-v2-worker sportsmatrix-v2-web
 bash deployment/enable_updater.sh
-\`\`\`
+```
 
 The setup asks for sudo to install exactly one systemd service and a
 restricted sudoers rule. It creates a random update password in .env and
 **prints it once**. Save it in your password manager. If you need to
 retrieve it later while logged in to the Pi:
 
-\`\`\`bash
+```bash
 grep '^SPORTSMATRIX_UPDATE_TOKEN=' .env
-\`\`\`
+```
 
 Then open the Control Room **System** tab, click **Check for Updates**,
 and, when a new preview-channel build is available, click
@@ -67,12 +67,12 @@ existing update password.
 
 ## Diagnosing a failed update
 
-\`\`\`bash
+```bash
 cat output/update_status.json
 tail -n 40 output/update.log
 sudo journalctl -u sportsmatrix-v2-update -n 50 --no-pager
 git status --short
-\`\`\`
+```
 
 If tracked generated images are dirty and block an update, preserve them
 before manually cleaning the working tree. Do not delete the logo cache
@@ -80,11 +80,11 @@ or your local settings.
 
 ## Rollback to v0.24
 
-\`\`\`bash
+```bash
 cd ~/sports/sportsmatrixv2-v0.06
 git switch feature/v0.24-nfl-hybrid-live-focus
 sudo systemctl restart sportsmatrix-v2-worker sportsmatrix-v2-web
-\`\`\`
+```
 
 The updater's systemd unit and sudoers rule remain installed but the
 older web interface will not expose the button.
