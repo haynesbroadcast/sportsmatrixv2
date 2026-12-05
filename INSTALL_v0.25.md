@@ -25,6 +25,9 @@ Raspberry Pi OS, boot firmware, or HUB75 controller firmware.
   running and uses the worker's newly rendered frames after restart.
 - Progress is stored in output/update_status.json and shown in Control
   Room; details go to output/update.log.
+- Keep Control Room on your trusted local network; it currently uses
+  HTTP, not HTTPS, so do not expose its update-password form to the
+  public internet.
 - This is a **pre-release feature**. A successful CI run is not a
   substitute for testing the button on the actual Raspberry Pi.
 
