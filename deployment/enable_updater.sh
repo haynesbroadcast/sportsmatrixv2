@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time opt-in: install a narrow updater service and its authentication token.
+# One-time opt-in: install a narrow updater service for trusted LAN updates.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -10,14 +10,6 @@ USER_NAME="$(id -un)"
 [[ -x /usr/bin/systemctl ]] || { echo "systemctl missing." >&2; exit 1; }
 [[ "$ROOT" != *" "* ]] || { echo "Install path cannot contain spaces." >&2; exit 1; }
 
-if ! grep -q '^SPORTSMATRIX_UPDATE_TOKEN=' .env; then
-  TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
-  printf '\nSPORTSMATRIX_UPDATE_TOKEN=%s\n' "$TOKEN" >> .env
-  chmod 600 .env
-  printf '\nSAVE THIS UPDATE PASSWORD (shown once): %s\n\n' "$TOKEN"
-else
-  echo "Existing update password retained in .env."
-fi
 
 UNIT="$(mktemp)"
 RULES="$(mktemp)"
@@ -47,4 +39,4 @@ sudo install -m 0644 "$UNIT" /etc/systemd/system/sportsmatrix-v2-update.service
 sudo install -m 0440 "$RULES" /etc/sudoers.d/sportsmatrix-v2-update
 sudo systemctl daemon-reload
 sudo systemctl restart sportsmatrix-v2-web.service
-echo "Updater installed. Open Control Room > System > Update Firmware."
+echo "Updater installed. Open Control Room > System > Update Firmware. No extra password required."
