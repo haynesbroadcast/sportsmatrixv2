@@ -105,6 +105,7 @@ $('startUpdate').onclick=async()=>{
     const data=await r.json();
     if(!r.ok||!data.ok)throw Error(data.error||'Unable to start update');
     updateBusy=true;
+    updateAvailable=false;
     $('updateMessage').textContent='Update queued. Progress will refresh automatically.';
   }catch(e){
     $('updateMessage').textContent=e.message;
