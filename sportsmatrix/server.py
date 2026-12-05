@@ -5,8 +5,10 @@ from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_file
 import json
 import time
-import secrets
+import ipaddress
+import socket
 import subprocess
+from urllib.parse import urlsplit
 from . import __version__
 from .configuration import ConfigStore
 from .registry import LEAGUES, PROFILES, supported
@@ -24,8 +26,8 @@ def create_app(config_path=None):
     def protect_writes():
         # Local-workbench default: no password required to change the display.
         # Opt back into write authentication with SPORTSMATRIX_REQUIRE_AUTH=1.
-        # The updater has its own mandatory strong token, even when
-        # ordinary local display controls are configured without auth.
+        # The update action uses an explicit same-origin + local-host
+        # guard rather than a second password. Do not expose on WAN.
         if request.path == "/api/v1/system/update" and request.method == "POST":
             return None
         if request.method not in ("GET", "HEAD", "OPTIONS") and os.environ.get("SPORTSMATRIX_REQUIRE_AUTH", "0") == "1":
@@ -181,18 +183,40 @@ def create_app(config_path=None):
 
 
 
+    def trusted_update_request():
+        """Reject cross-site requests and public-host DNS rebinding.
+
+        The web interface runs on a trusted LAN over HTTP. Requiring an
+        Origin plus a non-simple header stops browser form/CSRF requests;
+        the host must be a private address or a local machine name.
+        """
+        origin = request.headers.get("Origin", "")
+        if not origin or origin.rstrip("/") != request.host_url.rstrip("/"):
+            return False
+        if request.headers.get("X-SportsMatrix-Action") != "confirm-update":
+            return False
+        host = urlsplit(request.host_url).hostname or ""
+        try:
+            ip = ipaddress.ip_address(host)
+            return bool(ip.is_private or ip.is_loopback)
+        except ValueError:
+            local_name = socket.gethostname().lower()
+            return host.lower() in ("localhost", local_name, local_name + ".local") or host.lower().endswith(".local")
+
     @app.get("/api/v1/system/update")
     def update_status():
         from .updater import read_status
-        enabled = len(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")) >= 16
+        enabled = (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                   and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file())
         return jsonify(ok=True, enabled=enabled, channel="preview",
                        status=read_status(), version=__version__)
 
     @app.get("/api/v1/system/update/check")
     def update_check():
         from .updater import check_latest, UpdateError
-        if len(os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")) < 16:
-            return jsonify(ok=False, error="Updater requires a strong update password"), 503
+        if not (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file()):
+            return jsonify(ok=False, error="Updater needs one-time system setup"), 503
         try:
             return jsonify(ok=True, **check_latest())
         except (UpdateError, subprocess.TimeoutExpired, OSError) as exc:
@@ -202,12 +226,11 @@ def create_app(config_path=None):
     def update_start():
         """Fixed systemd job only: no client-supplied git ref or shell command."""
         from .updater import read_status, write_status
-        expected = os.environ.get("SPORTSMATRIX_UPDATE_TOKEN", "")
-        provided = request.headers.get("X-SportsMatrix-Update-Token", "")
-        if len(expected) < 16:
-            return jsonify(ok=False, error="Updater requires a strong update password"), 503
-        if not provided or not secrets.compare_digest(provided, expected):
-            return jsonify(ok=False, error="Update password required"), 401
+        if not trusted_update_request():
+            return jsonify(ok=False, error="Updates must be confirmed from the local Control Room"), 403
+        if not (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file()):
+            return jsonify(ok=False, error="Updater needs one-time system setup"), 503
         if not request.is_json or request.get_json(silent=True) != {}:
             return jsonify(ok=False, error="Empty JSON object required"), 400
         status = read_status()
