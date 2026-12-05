@@ -7,7 +7,7 @@
 <div id="scoreboard" class="tab"><div class="layout"><div><section class="panel"><div class="panel-title"><h2><span class="number">01</span> DISPLAY HARDWARE</h2></div><div id="hardware" class="hardware"><button class="tile" data-profile="compact_64x32" disabled title="Preview-only profile: the connected panel requires 128 × 64"><strong>64 × 32</strong><small>CLASSIC / LEGACY</small></button><button class="tile" data-profile="enhanced_128x64"><strong>128 × 64</strong><small>ENHANCED / P2</small></button></div><p class="sub">This panel uses 128 × 64. The 64 × 32 mode is preview-only and cannot drive this hardware.</p></section><section class="panel"><div class="panel-title"><h2><span class="number">02</span> SELECT SPORT</h2><span class="eyebrow">AVAILABLE MODES</span></div><div id="sports" class="sports"></div><div class="actions"><button class="primary" id="apply">APPLY DISPLAY</button><span class="message" id="message" role="status"></span></div></section></div><div><section class="panel"><div class="panel-title"><h2>ON THE BOARD</h2><span class="eyebrow" id="modeLabel">CHECKING</span></div><div class="screen"><img id="preview" class="hide" alt="Current live SportsMatrix LED frame"><div id="boardPlaceholder" class="board-placeholder">Checking the physical display…</div></div><div class="statusbar"><span>ACTIVE: <b id="selectedName">—</b></span><span id="profileName">128 × 64</span></div><p class="sub" id="previewInfo">This mirrors the frame sent to the physical panel. No sample images.</p></section><section class="panel"><h3>QUICK CONTROL</h3><label for="brightness">BRIGHTNESS <span id="level">50%</span></label><input class="range" type="range" id="brightness" min="1" max="100"><div class="actions"><button class="secondary" id="quickSchedule">DISPLAY HOURS →</button><button class="secondary" id="quickTeams">FAVORITES →</button></div></section></div></div></div>
 <div id="teams" class="tab hide"><div class="layout"><section class="panel"><h2>TEAMS &amp; FAVORITES</h2><p class="sub">Choose a league, then select teams by full name. Provider IDs prevent ambiguous abbreviations like OSU.</p><label for="favLeague">LEAGUE</label><select id="favLeague"></select><label for="searchTeam">FIND TEAM</label><input id="searchTeam" type="search" placeholder="Search full team name…"><div class="team-list" id="teamList"></div><p class="sub" id="teamHint"></p></section><section class="panel"><h2>ROTATION RULES</h2><label for="viewMode">VIEWING MODE</label><select id="viewMode"><option value="all">All games</option><option value="only">Favorites only</option><option value="prefer">Favorites get more time</option></select><label for="favSeconds">FAVORITE DISPLAY TIME</label><select id="favSeconds"><option value="60">60 seconds</option><option value="90">90 seconds</option><option value="120">120 seconds</option></select><p class="sub notice">Team selections are saved per league. Favorites and rotation rules depend on the available provider data.</p><div class="actions"><button class="primary" id="saveTeams">SAVE FAVORITES</button><span class="message" id="teamsMessage" role="status"></span></div></section></div></div>
 <div id="schedule" class="tab hide"><div class="layout"><section class="panel"><h2>DISPLAY HOURS</h2><p class="sub">Bring back the V1-style automatic on/off schedule. The web interface stays available.</p><label class="row" style="justify-content:space-between"><span>AUTOMATIC SCHEDULE</span><input class="switch" id="scheduleEnabled" type="checkbox" style="flex:0"></label><div class="row" style="margin-top:18px"><div><label for="onTime">TURN ON</label><input type="time" id="onTime" value="08:00"></div><div><label for="offTime">TURN OFF</label><input type="time" id="offTime" value="22:00"></div></div><label for="power">POWER PREFERENCE</label><select id="power"><option value="auto">Follow schedule</option><option value="on">On</option><option value="off">Off</option></select><p class="sub notice">Automatic switching applies when power is set to Follow schedule.</p><div class="actions"><button class="primary" id="saveSchedule">SAVE DISPLAY HOURS</button><span class="message" id="scheduleMessage" role="status"></span></div></section><section class="panel"><h2>BRIGHTNESS</h2><label for="scheduleBrightness">LED INTENSITY <span id="scheduleLevel"></span></label><input type="range" class="range" min="1" max="100" id="scheduleBrightness"><p class="sub">Applied to the connected display when the display service is running.</p></section></div></div>
-<div id="system" class="tab hide"><section class="panel"><h2>SYSTEM STATUS</h2><div class="row"><div class="smallstat"><span class="eyebrow">OUTPUT</span><strong id="outputStatus">CHECKING</strong></div><div class="smallstat"><span class="eyebrow">HARDWARE</span><strong id="hardwareStatus">CHECKING</strong></div><div class="smallstat"><span class="eyebrow">API</span><strong id="apiStatus">CHECKING</strong></div></div><p class="sub" id="systemMessage">Status comes from the active scoreboard. API endpoints: /api/v1/status · /api/v1/settings · /api/v1/leagues. Home Assistant can use the existing integration guide.</p></section></div>
+<div id="system" class="tab hide"><section class="panel"><h2>SYSTEM STATUS</h2><div class="row"><div class="smallstat"><span class="eyebrow">OUTPUT</span><strong id="outputStatus">CHECKING</strong></div><div class="smallstat"><span class="eyebrow">HARDWARE</span><strong id="hardwareStatus">CHECKING</strong></div><div class="smallstat"><span class="eyebrow">API</span><strong id="apiStatus">CHECKING</strong></div></div><p class="sub" id="systemMessage">Status comes from the active scoreboard. API endpoints: /api/v1/status · /api/v1/settings · /api/v1/leagues. Home Assistant can use the existing integration guide.</p></section><section class="panel"><div class="panel-title"><h2>UPDATE FIRMWARE</h2><span class="eyebrow" id="updateChannel">PREVIEW CHANNEL</span></div><p class="sub">Updates SportsMatrix software from the approved test channel, not Raspberry Pi OS or LED controller firmware. Your local settings and logo cache are preserved. Tests must pass before the scoreboard restarts.</p><div class="row" style="margin-top:15px"><div class="smallstat"><span class="eyebrow">INSTALLED</span><strong id="updateInstalled">CHECKING</strong></div><div class="smallstat"><span class="eyebrow">UPDATE</span><strong id="updateState">CHECKING</strong></div></div><div class="actions"><button class="secondary" id="checkUpdate" disabled>CHECK FOR UPDATES</button><button class="primary" id="startUpdate" disabled>UPDATE FIRMWARE</button></div><p class="sub" id="updateMessage" role="status">Checking updater configuration…</p><p class="sub" id="updateSetup">One-time setup via SSH: bash deployment/enable_updater.sh</p></section></div>
 <p class="footer">SPORTSMATRIX V2 // DEVELOPMENT BUILD · ORIGINAL V1 UNTOUCHED</p></div>
 <script>
 const $=id=>document.getElementById(id);let current={}, leagues=[],selectedLeague='nhl',profile='enhanced_128x64',teamCatalog=[],chosenIds=[];const icons={nfl:'🏈',cfb:'🏈',nhl:'🏒',golf:'⛳',nba:'🏀',mlb:'⚾',mls:'⚽',epl:'⚽',wnba:'🏀',pwhl:'🏒'};
@@ -49,6 +49,70 @@ const fallbackLeagues=[
 {key:'mls',label:'MLS',enabled:true,favorite_kind:'team'},
 {key:'nwsl',label:'NWSL',enabled:true,favorite_kind:'team'},
 {key:'epl',label:'Premier League',enabled:true,favorite_kind:'team'}];
+let updateAvailable=false, updateEnabled=false, updateBusy=false;
+async function loadUpdateStatus(){
+  try{
+    const data=await apiJSON('/api/v1/system/update');
+    updateEnabled=!!data.enabled;
+    const state=data.status||{};
+    updateBusy=['queued','running','testing','restarting'].includes(state.phase);
+    $('updateInstalled').textContent='V'+(data.version||'?');
+    $('updateState').textContent=updateBusy?'UPDATING':(state.phase||'IDLE').toUpperCase();
+    $('updateSetup').classList.toggle('hide',updateEnabled);
+    $('checkUpdate').disabled=!updateEnabled||updateBusy;
+    $('startUpdate').disabled=!updateEnabled||!updateAvailable||updateBusy;
+    if(state.phase && state.phase!=='idle'){
+      $('updateMessage').textContent=state.message||'';
+      if(state.phase==='success'||state.phase==='current')updateAvailable=false;
+      if(state.phase==='success'||state.phase==='current')$('startUpdate').disabled=true;
+    }else if(!updateEnabled){
+      $('updateMessage').textContent='Updater not configured. Run the one-time SSH setup first.';
+    }else if(!updateAvailable){
+      $('updateMessage').textContent='Ready to check for an approved update.';
+    }
+  }catch(_){
+    $('updateState').textContent='OFFLINE';
+    $('updateMessage').textContent='Update service status temporarily unavailable.';
+  }
+}
+$('checkUpdate').onclick=async()=>{
+  $('checkUpdate').disabled=true;
+  $('updateMessage').textContent='Checking approved preview channel…';
+  try{
+    const r=await fetch('/api/v1/system/update/check',{cache:'no-store'});
+    const data=await r.json();
+    if(!r.ok||!data.ok)throw Error(data.error||'Unable to check for updates');
+    updateAvailable=!!data.available;
+    $('updateMessage').textContent=updateAvailable
+      ?'Update available: '+data.current_commit+' → '+data.latest_commit
+      :'Already on the latest approved build ('+data.current_commit+').';
+    $('startUpdate').disabled=!updateAvailable;
+  }catch(e){updateAvailable=false;$('startUpdate').disabled=true;$('updateMessage').textContent=e.message}
+  finally{$('checkUpdate').disabled=!updateEnabled||updateBusy}
+};
+$('startUpdate').onclick=async()=>{
+  if(!updateAvailable||updateBusy)return;
+  if(!confirm('Install the approved SportsMatrix update? The scoreboard will briefly restart after tests pass.'))return;
+  const secret=prompt('Enter your SportsMatrix update password (from the one-time setup):');
+  if(!secret)return;
+  $('startUpdate').disabled=true;
+  $('updateMessage').textContent='Starting update…';
+  try{
+    const r=await fetch('/api/v1/system/update',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-SportsMatrix-Update-Token':secret},
+      body:'{}'
+    });
+    const data=await r.json();
+    if(!r.ok||!data.ok)throw Error(data.error||'Unable to start update');
+    updateBusy=true;
+    $('updateMessage').textContent='Update queued. Progress will refresh automatically.';
+  }catch(e){
+    $('updateMessage').textContent=e.message;
+    $('startUpdate').disabled=false;
+  }
+};
+
 async function apiJSON(url){
   const r=await fetch(url,{cache:'no-store'});
   if(!r.ok)throw Error(url+' returned HTTP '+r.status);
@@ -129,6 +193,8 @@ async function init(){
   // Keep the on-board mirror in sync with the actual worker rotation,
   // independent of the pending sport selection.
   setInterval(refreshBoard, 5000);
+  loadUpdateStatus();
+  setInterval(loadUpdateStatus, 5000);
 }
 async function refreshBoard(){
   try{
