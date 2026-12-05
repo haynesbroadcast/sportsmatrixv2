@@ -100,7 +100,11 @@ def apply_update():
         try:
             write_status("running", "Checking repository and local changes")
             check_remote()
-            dirty = run(["git", "status", "--porcelain", "--untracked-files=no"])
+            # Generated frames were tracked by some early revisions.
+            # Ignore those routine pixel changes, but never overwrite them:
+            # git merge --ff-only will still refuse a conflicting file.
+            dirty = run(["git", "status", "--porcelain", "--untracked-files=no",
+                         "--", ".", ":(exclude)output/**"])
             if dirty:
                 raise UpdateError("Local tracked files have changes; update stopped to protect them")
             old = run(["git", "rev-parse", "HEAD"], timeout=5)
