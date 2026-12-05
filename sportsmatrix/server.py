@@ -5,6 +5,10 @@ from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_file
 import json
 import time
+import ipaddress
+import socket
+import subprocess
+from urllib.parse import urlsplit
 from . import __version__
 from .configuration import ConfigStore
 from .registry import LEAGUES, PROFILES, supported
@@ -22,6 +26,10 @@ def create_app(config_path=None):
     def protect_writes():
         # Local-workbench default: no password required to change the display.
         # Opt back into write authentication with SPORTSMATRIX_REQUIRE_AUTH=1.
+        # The update action uses an explicit same-origin + local-host
+        # guard rather than a second password. Do not expose on WAN.
+        if request.path == "/api/v1/system/update" and request.method == "POST":
+            return None
         if request.method not in ("GET", "HEAD", "OPTIONS") and os.environ.get("SPORTSMATRIX_REQUIRE_AUTH", "0") == "1":
             if not token or request.headers.get("Authorization") != "Bearer " + token:
                 return jsonify(error="API token required", ok=False), 401
@@ -173,6 +181,75 @@ def create_app(config_path=None):
             return jsonify(ok=False, error=str(exc)), 404
         return send_file(io.BytesIO(png), mimetype="image/png", max_age=0)
 
+
+
+    def trusted_update_request():
+        """Reject cross-site requests and public-host DNS rebinding.
+
+        The web interface runs on a trusted LAN over HTTP. Requiring an
+        Origin plus a non-simple header stops browser form/CSRF requests;
+        the host must be a private address or a local machine name.
+        """
+        origin = request.headers.get("Origin", "")
+        if not origin or origin.rstrip("/") != request.host_url.rstrip("/"):
+            return False
+        if request.headers.get("X-SportsMatrix-Action") != "confirm-update":
+            return False
+        host = urlsplit(request.host_url).hostname or ""
+        try:
+            ip = ipaddress.ip_address(host)
+            return bool(ip.is_private or ip.is_loopback)
+        except ValueError:
+            local_name = socket.gethostname().lower()
+            return host.lower() in ("localhost", local_name, local_name + ".local") or host.lower().endswith(".local")
+
+    @app.get("/api/v1/system/update")
+    def update_status():
+        from .updater import read_status
+        enabled = (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                   and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file())
+        return jsonify(ok=True, enabled=enabled, channel="preview",
+                       status=read_status(), version=__version__)
+
+    @app.get("/api/v1/system/update/check")
+    def update_check():
+        from .updater import check_latest, UpdateError
+        if not (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file()):
+            return jsonify(ok=False, error="Updater needs one-time system setup"), 503
+        try:
+            return jsonify(ok=True, **check_latest())
+        except (UpdateError, subprocess.TimeoutExpired, OSError) as exc:
+            return jsonify(ok=False, error=str(exc)[:300]), 503
+
+    @app.post("/api/v1/system/update")
+    def update_start():
+        """Fixed systemd job only: no client-supplied git ref or shell command."""
+        from .updater import read_status, write_status
+        if not trusted_update_request():
+            return jsonify(ok=False, error="Updates must be confirmed from the local Control Room"), 403
+        if not (Path("/etc/systemd/system/sportsmatrix-v2-update.service").is_file()
+                and Path("/etc/sudoers.d/sportsmatrix-v2-update").is_file()):
+            return jsonify(ok=False, error="Updater needs one-time system setup"), 503
+        if not request.is_json or request.get_json(silent=True) != {}:
+            return jsonify(ok=False, error="Empty JSON object required"), 400
+        status = read_status()
+        if (status.get("phase") in ("queued", "running", "testing", "restarting")
+                and time.time() - status.get("updated_at", 0) < 600):
+            return jsonify(ok=False, error="An update is already running"), 409
+        write_status("queued", "Waiting for update service")
+        try:
+            result = subprocess.run(
+                ["sudo", "-n", "/usr/bin/systemctl", "--no-block",
+                 "start", "sportsmatrix-v2-update.service"],
+                capture_output=True, text=True, timeout=10, check=False)
+            if result.returncode:
+                raise OSError((result.stderr or result.stdout).strip()
+                              or "Update service could not start")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            write_status("failed", "Unable to start update service")
+            return jsonify(ok=False, error=str(exc)[:300]), 503
+        return jsonify(ok=True, phase="queued"), 202
 
     @app.get("/api/v1/teams/<league>")
     def teams(league):
