@@ -1,4 +1,4 @@
-"""Update API is opt-in, authenticated, and never accepts shell/branch input."""
+"""Update API uses trusted-LAN confirmation, not a password or arbitrary shell input."""
 import json
 import os
 import tempfile
@@ -19,67 +19,100 @@ class UpdateAPITests(unittest.TestCase):
         self.status_patch = patch.object(updater, "STATE", self.root / "update.json")
         self.status_patch.start()
         self.addCleanup(self.status_patch.stop)
+        # Simulate one-time systemd/sudoers setup on a non-Pi CI runner.
+        self.installed = patch("sportsmatrix.server.Path.is_file", return_value=True)
+        self.installed.start()
+        self.addCleanup(self.installed.stop)
 
     def client(self):
         return create_app(self.root / "settings.json").test_client()
 
-    def test_disabled_until_setup(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": ""}):
+    def headers(self):
+        return {"Origin": "http://localhost",
+                "X-SportsMatrix-Action": "confirm-update"}
+
+    def test_status_enabled_after_one_time_setup(self):
+        client = self.client()
+        self.assertTrue(client.get("/api/v1/system/update").json["enabled"])
+
+    def test_setup_required(self):
+        with patch("sportsmatrix.server.Path.is_file", return_value=False):
             client = self.client()
             self.assertFalse(client.get("/api/v1/system/update").json["enabled"])
             self.assertEqual(client.get("/api/v1/system/update/check").status_code, 503)
-            self.assertEqual(client.post("/api/v1/system/update", json={}).status_code, 503)
-
-    def test_update_requires_own_token_even_without_general_auth(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "very-long-secret",
-                                     "SPORTSMATRIX_REQUIRE_AUTH": "0"}):
-            client = self.client()
-            self.assertEqual(client.post("/api/v1/system/update", json={}).status_code, 401)
             self.assertEqual(client.post("/api/v1/system/update", json={},
-                headers={"X-SportsMatrix-Update-Token": "wrong"}).status_code, 401)
-            self.assertEqual(client.post("/api/v1/system/update", json={"branch": "main"},
-                headers={"X-SportsMatrix-Update-Token": "very-long-secret"}).status_code, 400)
+                                         headers=self.headers()).status_code, 503)
 
-    def test_fixed_service_command_and_busy_protection(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "very-long-secret",
-                                     "SPORTSMATRIX_REQUIRE_AUTH": "1"}):
-            client = self.client()
-            headers = {"X-SportsMatrix-Update-Token": "very-long-secret"}
-            with patch("sportsmatrix.server.subprocess.run",
-                       return_value=SimpleNamespace(returncode=0)) as runner:
-                response = client.post("/api/v1/system/update", json={}, headers=headers)
-                self.assertEqual(response.status_code, 202)
-                self.assertEqual(runner.call_args.args[0], [
-                    "sudo", "-n", "/usr/bin/systemctl", "--no-block",
-                    "start", "sportsmatrix-v2-update.service"])
-                self.assertEqual(client.post("/api/v1/system/update", json={},
-                                             headers=headers).status_code, 409)
-                self.assertEqual(runner.call_count, 1)
+    def test_local_confirmation_without_password(self):
+        client = self.client()
+        with patch("sportsmatrix.server.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0)) as runner:
+            response = client.post("/api/v1/system/update", json={},
+                                   headers=self.headers())
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(runner.call_args.args[0], [
+                "sudo", "-n", "/usr/bin/systemctl", "--no-block",
+                "start", "sportsmatrix-v2-update.service"])
+            self.assertEqual(client.post("/api/v1/system/update", json={},
+                                         headers=self.headers()).status_code, 409)
+            self.assertEqual(runner.call_count, 1)
+
+    def test_cross_site_request_and_missing_header_rejected(self):
+        client = self.client()
+        self.assertEqual(client.post("/api/v1/system/update", json={}).status_code, 403)
+        self.assertEqual(client.post("/api/v1/system/update", json={},
+                         headers={"Origin": "http://evil.example",
+                                  "X-SportsMatrix-Action": "confirm-update"}).status_code, 403)
+        self.assertEqual(client.post("/api/v1/system/update", json={},
+                         headers={"Origin": "http://localhost"}).status_code, 403)
+        self.assertEqual(client.post("/api/v1/system/update", json={},
+                         headers={"Origin": "http://localhost",
+                                  "X-SportsMatrix-Action": "confirm-update"},
+                         base_url="http://attacker.example").status_code, 403)
+
+    def test_local_network_ip_and_mdns_host_allowed(self):
+        from sportsmatrix.server import create_app
+        with patch("sportsmatrix.server.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0)):
+            for host in ("192.168.1.40", "sportsmatrix-lab.local"):
+                with self.subTest(host=host):
+                    updater.write_status("idle", "Ready")
+                    client = create_app(self.root / "settings.json").test_client()
+                    response = client.post("/api/v1/system/update", json={},
+                        headers={"Origin": "http://" + host,
+                                 "X-SportsMatrix-Action": "confirm-update"},
+                        base_url="http://" + host)
+                    self.assertEqual(response.status_code, 202)
+
+    def test_arbitrary_branch_rejected(self):
+        response = self.client().post("/api/v1/system/update",
+            json={"branch": "main"}, headers=self.headers())
+        self.assertEqual(response.status_code, 400)
 
     def test_service_start_failure_is_reported(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "very-long-secret"}):
-            with patch("sportsmatrix.server.subprocess.run",
-                       return_value=SimpleNamespace(returncode=1, stderr="not permitted",
-                                                    stdout="")):
-                response = self.client().post("/api/v1/system/update", json={},
-                    headers={"X-SportsMatrix-Update-Token": "very-long-secret"})
-                self.assertEqual(response.status_code, 503)
-                self.assertEqual(updater.read_status()["phase"], "failed")
+        with patch("sportsmatrix.server.subprocess.run",
+                   return_value=SimpleNamespace(returncode=1, stderr="not permitted",
+                                                stdout="")):
+            response = self.client().post("/api/v1/system/update", json={},
+                                          headers=self.headers())
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(updater.read_status()["phase"], "failed")
 
     def test_check_endpoint_uses_fixed_channel(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "long-secret-value-123"}):
-            with patch("sportsmatrix.updater.check_latest",
-                       return_value={"available": True, "current_commit": "abc",
-                                     "latest_commit": "def", "channel": "preview"}):
-                result = self.client().get("/api/v1/system/update/check")
-                self.assertTrue(result.json["available"])
-                self.assertEqual(result.json["channel"], "preview")
+        with patch("sportsmatrix.updater.check_latest",
+                   return_value={"available": True, "current_commit": "abc",
+                                 "latest_commit": "def", "channel": "preview"}):
+            result = self.client().get("/api/v1/system/update/check")
+            self.assertTrue(result.json["available"])
+            self.assertEqual(result.json["channel"], "preview")
 
     def test_control_room_shows_update_controls(self):
         html = self.client().get("/").get_data(as_text=True)
         self.assertIn("UPDATE FIRMWARE", html)
         self.assertIn("CHECK FOR UPDATES", html)
-        self.assertIn("X-SportsMatrix-Update-Token", html)
+        self.assertIn("X-SportsMatrix-Action", html)
+        self.assertNotIn("X-SportsMatrix-Update-Token", html)
+        self.assertNotIn("update password", html.lower())
         self.assertIn("loadUpdateStatus", html)
 
 
