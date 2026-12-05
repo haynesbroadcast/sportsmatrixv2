@@ -67,7 +67,7 @@ class UpdateAPITests(unittest.TestCase):
                 self.assertEqual(updater.read_status()["phase"], "failed")
 
     def test_check_endpoint_uses_fixed_channel(self):
-        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "secret"}):
+        with patch.dict(os.environ, {"SPORTSMATRIX_UPDATE_TOKEN": "long-secret-value-123"}):
             with patch("sportsmatrix.updater.check_latest",
                        return_value={"available": True, "current_commit": "abc",
                                      "latest_commit": "def", "channel": "preview"}):
