@@ -62,9 +62,8 @@ async function loadUpdateStatus(){
     $('checkUpdate').disabled=!updateEnabled||updateBusy;
     $('startUpdate').disabled=!updateEnabled||!updateAvailable||updateBusy;
     if(state.phase && state.phase!=='idle'){
-      $('updateMessage').textContent=state.message||'';
-      if(state.phase==='success'||state.phase==='current')updateAvailable=false;
-      if(state.phase==='success'||state.phase==='current')$('startUpdate').disabled=true;
+      // A previous successful update must not hide a newly available one.
+      if(!updateAvailable || updateBusy)$('updateMessage').textContent=state.message||'';
     }else if(!updateEnabled){
       $('updateMessage').textContent='Updater not configured. Run the one-time SSH setup first.';
     }else if(!updateAvailable){
