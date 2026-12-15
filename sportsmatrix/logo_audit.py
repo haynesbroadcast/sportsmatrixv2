@@ -137,7 +137,7 @@ def audit(leagues, workers=12, make_sheets=True):
         summaries[league] = {"teams": len(teams), **dict(counts)}
         print(league, summaries[league], flush=True)
         for row in rows:
-            if row["state"] != "ok":
+            if row["state"] != "ok" or (league == "cfb" and row["abbreviation"] == "TTU"):
                 print("  ", row["state"], row["id"], row["name"], row["reason"], flush=True)
         if make_sheets and rows:
             contact_sheet(league, rows, teams)
@@ -166,6 +166,14 @@ def main():
                 sum(row["state"] != "ok" for row in report["teams"]))
     print("LOGO AUDIT:", len(report["teams"]), "teams,", failures,
           "issues; report:", OUT / "report.json", flush=True)
+    ttu = next((row for row in report["teams"]
+                if row["league"] == "cfb" and row["id"] == "2641"
+                and row["abbreviation"] == "TTU"), None)
+    if args.all or args.league == "cfb":
+        if not ttu or ttu["state"] != "ok":
+            print("CRITICAL: Texas Tech (TTU / ESPN 2641) logo failed validation")
+            raise SystemExit(1)
+        print("TTU VERIFIED: Texas Tech Red Raiders / ESPN ID 2641", flush=True)
     if args.strict and failures:
         raise SystemExit(1)
 
