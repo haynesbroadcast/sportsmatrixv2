@@ -70,28 +70,8 @@ def prepare_logo(image, width=22, height=17):
 
 
 def team_logo(team):
-    """Fetch each source once, cache a transparent panel-sized PNG, fallback safely."""
-    team_id = str(team.get("id") or "")
-    url = _logo_source(team)
-    if not team_id or not url:
-        return None
-    path = LOGO_CACHE / (team_id + ".png")
-    if path.exists():
-        try:
-            return Image.open(path).convert("RGBA")
-        except (OSError, ValueError):
-            path.unlink(missing_ok=True)
-    try:
-        image = prepare_logo(Image.open(io.BytesIO(fetch(url))))
-        if image is None:
-            return None
-        LOGO_CACHE.mkdir(parents=True, exist_ok=True)
-        image.save(path)
-        return image
-    except (OSError, ValueError, TimeoutError) as exc:
-        print("NFL slate logo unavailable:", team_id, exc)
-        return None
-
+    from .team_logos import load
+    return load(team, "nfl", "slate")
 
 def _gradient(image, y0, away, home):
     pixels = image.load()
