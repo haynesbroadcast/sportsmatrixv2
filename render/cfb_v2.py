@@ -45,38 +45,8 @@ def rank(c):
         return None
 
 def logo(team):
-    team_id = str(team.get("id", ""))
-    if not team_id:
-        return None
-    CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / (team_id + ".png")
-    if not path.exists():
-        logos = team.get("logos") or []
-        url = team.get("logo") or (
-            logos[0].get("href") if logos else None
-        )
-        if not url:
-            return None
-        try:
-            raw = fetch(url)
-            image = Image.open(io.BytesIO(raw)).convert("RGBA")
-            image.save(path)
-        except Exception as e:
-            print("Logo unavailable:", team_id, e)
-            return None
-    try:
-        image = Image.open(path).convert("RGBA")
-        # ESPN logos have wildly different transparent margins; normalize
-        # the visible artwork before fitting the team logo slot.
-        alpha = image.getchannel("A")
-        bbox = alpha.point(lambda a: 255 if a > 12 else 0).getbbox()
-        if not bbox:
-            return None
-        image = image.crop(bbox)
-        image.thumbnail((38, 32), Image.Resampling.LANCZOS)
-        return image
-    except Exception:
-        return None
+    from .team_logos import load
+    return load(team, "cfb", "game")
 
 def priority(event):
     c = event["competitions"][0]

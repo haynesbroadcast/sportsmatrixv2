@@ -40,33 +40,8 @@ def centered(draw, x, y, value, size, color=WHITE, max_width=None):
 
 
 def logo(team, league):
-    ident = str(team.get("id") or team.get("abbreviation") or "")
-    if not ident:
-        return None
-    path = CACHE / league / (ident.replace("/", "_") + ".png")
-    try:
-        if path.exists():
-            raw = path.read_bytes()
-        else:
-            urls = team.get("logos") or []
-            url = team.get("logo") or (urls[0].get("href") if urls else None)
-            if not isinstance(url, str) or not url.startswith("https://"):
-                return None
-            response = requests.get(url, timeout=5,
-                                    headers={"User-Agent": "SportsMatrixV2/0.11"})
-            response.raise_for_status()
-            raw = response.content
-            CACHE.joinpath(league).mkdir(parents=True, exist_ok=True)
-            Image.open(io.BytesIO(raw)).convert("RGBA").save(path)
-        image = Image.open(io.BytesIO(raw)).convert("RGBA")
-        bbox = image.getchannel("A").point(lambda a: 255 if a > 12 else 0).getbbox()
-        if bbox:
-            image = image.crop(bbox)
-        image.thumbnail((37, 29), Image.Resampling.LANCZOS)
-        return image
-    except (OSError, ValueError, requests.RequestException):
-        return None
-
+    from .team_logos import load
+    return load(team, league, "other_game")
 
 def competitors(event):
     comps = event.get("competitions") or [{}]

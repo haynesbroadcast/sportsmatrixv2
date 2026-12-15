@@ -37,33 +37,8 @@ def center(d, x, y, value, size, color=WHITE):
     d.text((int(x-(bbox[2]-bbox[0])/2), y), value, font=f, fill=color)
 
 def logo(team):
-    ident = str(team.get("id", ""))
-    if not ident:
-        return None
-    CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / (ident + ".png")
-    if not path.exists():
-        logos = team.get("logos") or []
-        url = team.get("logo") or (logos[0].get("href") if logos else None)
-        if not url:
-            return None
-        try:
-            image = Image.open(io.BytesIO(fetch(url))).convert("RGBA")
-            image.save(path)
-        except Exception as exc:
-            print("NHL logo unavailable:", ident, exc)
-            return None
-    try:
-        image = Image.open(path).convert("RGBA")
-        bbox = image.getchannel("A").point(
-            lambda a: 255 if a > 12 else 0
-        ).getbbox()
-        if bbox:
-            image = image.crop(bbox)
-        image.thumbnail((42, 35), Image.Resampling.LANCZOS)
-        return image
-    except Exception:
-        return None
+    from .team_logos import load
+    return load(team, "nhl", "nhl_game")
 
 def priority(event):
     state = event.get("status", {}).get("type", {}).get("state")
