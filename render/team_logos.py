@@ -18,7 +18,7 @@ BASE = Path(__file__).resolve().parent.parent
 CACHE = BASE / "assets" / "team_logos" / "v026"
 LOG = logging.getLogger("sportsmatrix.team_logos")
 MAX_BYTES = 4 * 1024 * 1024
-MAX_PIXELS = 2048 * 2048
+MAX_PIXELS = 4096 * 4096
 SLOTS = {"slate": (22, 17), "feature": (38, 32),
          "game": (38, 32), "nhl_game": (42, 35),
          "other_game": (37, 29)}
