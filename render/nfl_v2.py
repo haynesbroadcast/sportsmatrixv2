@@ -55,43 +55,8 @@ def rank(c):
 
 
 def logo(team):
-    team_id = str(team.get("id", ""))
-    if not team_id:
-        return None
-
-    CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / (team_id + ".png")
-
-    if not path.exists():
-        logos = team.get("logos") or []
-        url = team.get("logo") or (
-            logos[0].get("href") if logos else None
-        )
-        if not url:
-            return None
-        try:
-            raw = fetch(url)
-            image = Image.open(io.BytesIO(raw)).convert("RGBA")
-            image.save(path)
-        except Exception as exc:
-            print("NFL logo unavailable:", team_id, exc)
-            return None
-
-    try:
-        image = Image.open(path).convert("RGBA")
-
-        # Remove transparent padding around actual team artwork.
-        alpha = image.getchannel("A")
-        bbox = alpha.point(lambda a: 255 if a > 12 else 0).getbbox()
-        if bbox:
-            image = image.crop(bbox)
-
-        image.thumbnail((38, 32), Image.Resampling.LANCZOS)
-        return image
-    except Exception as exc:
-        print("NFL logo processing failed:", team_id, exc)
-        return None
-
+    from .team_logos import load
+    return load(team, "nfl", "game")
 
 def priority(event):
     state = event.get("status", {}).get("type", {}).get("state")
