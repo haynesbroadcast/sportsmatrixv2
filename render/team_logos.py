@@ -57,6 +57,13 @@ def logo_urls(team, league):
     valid = []
     for url in urls:
         try:
+            # A provider URL for another NCAA team is never a valid
+            # replacement for this team, even if the PNG itself opens.
+            if league == "cfb":
+                match = re.search(r"/i/teamlogos/ncaa/500(?:-dark)?/(\\d+)\\.png", url)
+                if match and match.group(1) != ident:
+                    LOG.warning("Rejecting wrong-team NCAA logo: %s != %s", match.group(1), ident)
+                    continue
             parts = urlsplit(url)
             # Prevent untrusted feed URLs from fetching internal services.
             if (parts.scheme != "https" or parts.hostname not in
