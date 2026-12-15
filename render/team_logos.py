@@ -60,7 +60,7 @@ def logo_urls(team, league):
             # A provider URL for another NCAA team is never a valid
             # replacement for this team, even if the PNG itself opens.
             if league == "cfb":
-                match = re.search(r"/i/teamlogos/ncaa/500(?:-dark)?/(\\d+)\\.png", url)
+                match = re.search(r"/i/teamlogos/ncaa/500(?:-dark)?/(\d+)\.png", url)
                 if match and match.group(1) != ident:
                     LOG.warning("Rejecting wrong-team NCAA logo: %s != %s", match.group(1), ident)
                     continue
